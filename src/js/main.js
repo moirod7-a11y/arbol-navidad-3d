@@ -1,3 +1,7 @@
+import { downloadPostcard } from './postcard.js';
+import { createGiftSystem } from './gifts.js';
+import { createThemeAtmosphere } from './atmosphere.js';
+import { createCountdownAndFireworks } from './countdown.js';
 import '../style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -75,6 +79,79 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+// Toast seguro (textContent, sin innerHTML)
+const giftToast = document.getElementById('gift-toast');
+const giftToastText = document.getElementById('gift-toast-text');
+const giftToastCount = document.getElementById('gift-toast-count');
+let giftToastTimeout = null;
+
+function showGiftToast(note, openedCount, total) {
+  if (!giftToast || !giftToastText) return;
+  giftToastText.textContent = note;
+  if (giftToastCount) {
+    giftToastCount.textContent = `Regalos abiertos: ${openedCount}/${total}`;
+  }
+  giftToast.classList.remove('opacity-0', '-translate-y-2');
+  giftToast.classList.add('opacity-100', 'translate-y-0');
+
+  clearTimeout(giftToastTimeout);
+  giftToastTimeout = setTimeout(() => {
+    giftToast.classList.add('opacity-0', '-translate-y-2');
+    giftToast.classList.remove('opacity-100', 'translate-y-0');
+  }, 4600);
+}
+
+// 1. Regalos interactivos (ajusta floorY / radiusScale si tu suelo no está en y = 0)
+const giftSystem = createGiftSystem({
+  scene,
+  camera,
+  domElement: renderer.domElement,
+  floorY: 0,
+  radiusScale: 1,
+  initialTheme: currentTheme,
+  onGiftOpen: ({ note, openedCount, total }) => showGiftToast(note, openedCount, total),
+});
+
+// 2. Ambiente propio por tema
+const atmosphere = createThemeAtmosphere({
+  scene,
+  initialTheme: currentTheme,
+});
+
+// 3. Cuenta regresiva y modo Año Nuevo 2027
+const countdown = createCountdownAndFireworks({
+  scene,
+  labelEl: document.getElementById('countdown-label'),
+  timerEl: document.getElementById('countdown-timer'),
+  switchTargetBtn: document.getElementById('btn-switch-target'),
+  newYearToggleBtn: document.getElementById('btn-new-year'),
+});
+
+// 4. Botón de descarga de postal PNG
+const postcardBtn = document.getElementById('btn-download-postcard');
+if (postcardBtn) {
+  postcardBtn.addEventListener('click', async () => {
+    postcardBtn.disabled = true;
+    const originalLabel = postcardBtn.textContent;
+    postcardBtn.textContent = 'Guardando...';
+    await downloadPostcard({
+      renderer,
+      composer, // pasa null si no usas EffectComposer en alguna rama
+      scene,
+      camera,
+      greeting: {
+        title: currentGreeting.title,
+        message: currentGreeting.message,
+        from: currentGreeting.from,
+      },
+      themeKey: currentTheme,
+      isNewYear: countdown.isNewYearActive(),
+    });
+    postcardBtn.textContent = originalLabel;
+    postcardBtn.disabled = false;
+  });
+}
 
 // Entorno procedural para reflejos metálicos
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -244,6 +321,9 @@ function setTheme(themeId) {
 
 setTheme(DEFAULT_THEME);
 
+giftSystem.setTheme(themeKey);
+atmosphere.setTheme(themeKey);
+
 // Estado de reproducción
 let elapsed = 0;
 let isPaused = false;
@@ -368,6 +448,10 @@ function animate() {
 
   controls.update();
   composer.render();
+
+  giftSystem.update(dt);
+atmosphere.update(dt, elapsed);
+countdown.update(dt);
 }
 
 animate();
