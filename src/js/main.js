@@ -1,8 +1,3 @@
-import { downloadPostcard } from './postcard.js';
-import { createGiftSystem } from './gifts.js';
-import { createThemeAtmosphere } from './atmosphere.js';
-import { createCountdownAndFireworks } from './countdown.js';
-import '../style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -20,6 +15,10 @@ import {
   clearSavedGreeting,
   buildShareUrl
 } from './greeting.js';
+import { downloadPostcard } from './postcard.js';
+import { createGiftSystem } from './gifts.js';
+import { createThemeAtmosphere } from './atmosphere.js';
+import { createCountdownAndFireworks } from './countdown.js';
 
 const canvas = document.getElementById('scene');
 const btnReplay = document.getElementById('btn-replay');
@@ -50,11 +49,19 @@ const inputFrom = document.getElementById('input-from');
 const btnCancelModal = document.getElementById('btn-cancel-modal');
 const btnResetGreeting = document.getElementById('btn-reset-greeting');
 
+// Elementos del toast de regalos y postal
+const giftToast = document.getElementById('gift-toast');
+const giftToastText = document.getElementById('gift-toast-text');
+const giftToastCount = document.getElementById('gift-toast-count');
+const postcardBtn = document.getElementById('btn-download-postcard');
+
+let currentThemeId = DEFAULT_THEME;
 const initialTheme = THEMES[DEFAULT_THEME];
 let currentGreeting = loadGreeting();
 let isHudHidden = false;
 let isModalOpen = false;
 let toastTimer = null;
+let giftToastTimeout = null;
 
 // Escena y renderizador
 const scene = new THREE.Scene();
@@ -79,79 +86,6 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-// Toast seguro (textContent, sin innerHTML)
-const giftToast = document.getElementById('gift-toast');
-const giftToastText = document.getElementById('gift-toast-text');
-const giftToastCount = document.getElementById('gift-toast-count');
-let giftToastTimeout = null;
-
-function showGiftToast(note, openedCount, total) {
-  if (!giftToast || !giftToastText) return;
-  giftToastText.textContent = note;
-  if (giftToastCount) {
-    giftToastCount.textContent = `Regalos abiertos: ${openedCount}/${total}`;
-  }
-  giftToast.classList.remove('opacity-0', '-translate-y-2');
-  giftToast.classList.add('opacity-100', 'translate-y-0');
-
-  clearTimeout(giftToastTimeout);
-  giftToastTimeout = setTimeout(() => {
-    giftToast.classList.add('opacity-0', '-translate-y-2');
-    giftToast.classList.remove('opacity-100', 'translate-y-0');
-  }, 4600);
-}
-
-// 1. Regalos interactivos (ajusta floorY / radiusScale si tu suelo no está en y = 0)
-const giftSystem = createGiftSystem({
-  scene,
-  camera,
-  domElement: renderer.domElement,
-  floorY: 0,
-  radiusScale: 1,
-  initialTheme: currentTheme,
-  onGiftOpen: ({ note, openedCount, total }) => showGiftToast(note, openedCount, total),
-});
-
-// 2. Ambiente propio por tema
-const atmosphere = createThemeAtmosphere({
-  scene,
-  initialTheme: currentTheme,
-});
-
-// 3. Cuenta regresiva y modo Año Nuevo 2027
-const countdown = createCountdownAndFireworks({
-  scene,
-  labelEl: document.getElementById('countdown-label'),
-  timerEl: document.getElementById('countdown-timer'),
-  switchTargetBtn: document.getElementById('btn-switch-target'),
-  newYearToggleBtn: document.getElementById('btn-new-year'),
-});
-
-// 4. Botón de descarga de postal PNG
-const postcardBtn = document.getElementById('btn-download-postcard');
-if (postcardBtn) {
-  postcardBtn.addEventListener('click', async () => {
-    postcardBtn.disabled = true;
-    const originalLabel = postcardBtn.textContent;
-    postcardBtn.textContent = 'Guardando...';
-    await downloadPostcard({
-      renderer,
-      composer, // pasa null si no usas EffectComposer en alguna rama
-      scene,
-      camera,
-      greeting: {
-        title: currentGreeting.title,
-        message: currentGreeting.message,
-        from: currentGreeting.from,
-      },
-      themeKey: currentTheme,
-      isNewYear: countdown.isNewYearActive(),
-    });
-    postcardBtn.textContent = originalLabel;
-    postcardBtn.disabled = false;
-  });
-}
 
 // Entorno procedural para reflejos metálicos
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -244,6 +178,22 @@ function showToast(text) {
   }, 2200);
 }
 
+function showGiftToast(note, openedCount, total) {
+  if (!giftToast || !giftToastText) return;
+  giftToastText.textContent = note;
+  if (giftToastCount) {
+    giftToastCount.textContent = `Regalos abiertos: ${openedCount}/${total}`;
+  }
+  giftToast.classList.remove('opacity-0', '-translate-y-2');
+  giftToast.classList.add('opacity-100', 'translate-y-0');
+
+  if (giftToastTimeout) clearTimeout(giftToastTimeout);
+  giftToastTimeout = window.setTimeout(() => {
+    giftToast.classList.add('opacity-0', '-translate-y-2');
+    giftToast.classList.remove('opacity-100', 'translate-y-0');
+  }, 4600);
+}
+
 function openModal() {
   isModalOpen = true;
   inputTitle.value = currentGreeting.title;
@@ -291,6 +241,56 @@ async function copyShareLink() {
   }
 }
 
+// 1. Regalos interactivos (ajusta floorY / radiusScale si el suelo no está en y = 0)
+const giftSystem = createGiftSystem({
+  scene,
+  camera,
+  domElement: renderer.domElement,
+  floorY: 0,
+  radiusScale: 1,
+  initialTheme: currentThemeId,
+  onGiftOpen: ({ note, openedCount, total }) => showGiftToast(note, openedCount, total)
+});
+
+// 2. Ambiente propio por tema (estrellas fugaces, aurora boreal, luciérnagas)
+const atmosphere = createThemeAtmosphere({
+  scene,
+  initialTheme: currentThemeId
+});
+
+// 3. Cuenta regresiva y modo Año Nuevo 2027
+const countdown = createCountdownAndFireworks({
+  scene,
+  labelEl: document.getElementById('countdown-label'),
+  timerEl: document.getElementById('countdown-timer'),
+  switchTargetBtn: document.getElementById('btn-switch-target'),
+  newYearToggleBtn: document.getElementById('btn-new-year')
+});
+
+// 4. Botón de descarga de postal PNG
+if (postcardBtn) {
+  postcardBtn.addEventListener('click', async () => {
+    postcardBtn.disabled = true;
+    const originalLabel = postcardBtn.textContent;
+    postcardBtn.textContent = 'Guardando...';
+    await downloadPostcard({
+      renderer,
+      composer,
+      scene,
+      camera,
+      greeting: {
+        title: currentGreeting.title,
+        message: currentGreeting.message,
+        from: currentGreeting.from
+      },
+      themeKey: currentThemeId,
+      isNewYear: countdown.isNewYearActive()
+    });
+    postcardBtn.textContent = originalLabel;
+    postcardBtn.disabled = false;
+  });
+}
+
 syncGreetingUI();
 
 // Cambio de temas
@@ -299,6 +299,8 @@ let currentBackdrop = null;
 function setTheme(themeId) {
   const theme = THEMES[themeId];
   if (!theme) return;
+
+  currentThemeId = themeId;
 
   const nextBackdrop = createBackdropTexture(
     theme.backdropCenter,
@@ -313,6 +315,8 @@ function setTheme(themeId) {
   rimLight.color.setHex(theme.rimLight);
   innerGlow.color.setHex(theme.innerGlow);
   tree.applyTheme(theme);
+  giftSystem.setTheme(themeId);
+  atmosphere.setTheme(themeId);
 
   themeButtons.forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.theme === themeId));
@@ -321,11 +325,9 @@ function setTheme(themeId) {
 
 setTheme(DEFAULT_THEME);
 
-giftSystem.setTheme(themeKey);
-atmosphere.setTheme(themeKey);
-
 // Estado de reproducción
 let elapsed = 0;
+let ambientElapsed = 0;
 let isPaused = false;
 const clock = new THREE.Clock();
 
@@ -439,6 +441,7 @@ function animate() {
   requestAnimationFrame(animate);
   const rawDt = Math.min(clock.getDelta(), 0.05);
   const dt = isPaused ? 0 : rawDt;
+  ambientElapsed += rawDt;
 
   if (!isPaused) {
     elapsed += dt;
@@ -446,12 +449,11 @@ function animate() {
     controls.autoRotate = tree.isFinished(elapsed);
   }
 
+  giftSystem.update(rawDt);
+  atmosphere.update(rawDt, ambientElapsed);
+  countdown.update(rawDt);
   controls.update();
   composer.render();
-
-  giftSystem.update(dt);
-atmosphere.update(dt, elapsed);
-countdown.update(dt);
 }
 
 animate();
