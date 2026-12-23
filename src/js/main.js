@@ -212,6 +212,7 @@ function closeModal() {
 
 function toggleHud() {
   isHudHidden = !isHudHidden;
+  greetingHud.classList.toggle('pointer-events-auto', !isHudHidden);
   greetingHud.classList.toggle('opacity-0', isHudHidden);
   greetingHud.classList.toggle('pointer-events-none', isHudHidden);
   iconEyeOn.classList.toggle('hidden', isHudHidden);
