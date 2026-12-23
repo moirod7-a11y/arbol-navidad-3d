@@ -65,7 +65,7 @@ Tres paletas completas (**Clásico**, **Nórdico** y **Bosque**) que actualizan 
 
 ---
 
-## 🗂️ Estructura del proyecto
+## Estructura del proyecto
 
 ```text
 arbol-navidad-3d/
